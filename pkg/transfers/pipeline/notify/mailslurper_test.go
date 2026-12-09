@@ -5,6 +5,7 @@
 package notify
 
 import (
+	"context"
 	"fmt"
 	"net"
 	"testing"
@@ -34,19 +35,28 @@ func spawnMailslurp(t *testing.T) *mailslurpDeployment {
 	pool := dockertest.NewPoolT(t, "")
 
 	smtpPort := network.MustParsePort("1025/tcp")
-	resource := pool.RunT(t, "oryd/mailslurper",
+	resource, err := pool.Run(t.Context(), "oryd/mailslurper",
 		dockertest.WithTag("latest-smtps"),
 		dockertest.WithoutReuse(),
 		dockertest.WithContainerConfig(func(cfg *container.Config) {
 			cfg.ExposedPorts = network.PortSet{smtpPort: {}}
 		}),
 	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		// Fail the test if Docker does not confirm that the container is removed.
+		if err := resource.Close(context.WithoutCancel(t.Context())); err != nil {
+			t.Errorf("removing mailslurper container: %v", err)
+		}
+	})
 
 	dep := &mailslurpDeployment{
 		container: resource,
 	}
 
-	err := pool.Retry(t.Context(), 0, func() error {
+	err = pool.Retry(t.Context(), 0, func() error {
 		time.Sleep(1 * time.Second)
 
 		conn, err := net.Dial("tcp", fmt.Sprintf("localhost:%s", dep.SMTPPort()))

@@ -28,6 +28,23 @@ type customersDeployment struct {
 	underlying *moovcustomers.APIClient
 }
 
+// runContainer starts a container and removes it when the test finishes. The
+// test fails if Docker does not confirm that the container is removed.
+func runContainer(t *testing.T, pool dockertest.Pool, repository string, opts ...dockertest.RunOption) dockertest.Resource {
+	t.Helper()
+
+	resource, err := pool.Run(t.Context(), repository, opts...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := resource.Close(context.WithoutCancel(t.Context())); err != nil {
+			t.Errorf("removing %s container: %v", repository, err)
+		}
+	})
+	return resource
+}
+
 // joinNetwork starts the container on the given network, so the container
 // can reach other containers on that network from its first moment.
 func joinNetwork(net dockertest.Network) dockertest.RunOption {
@@ -67,7 +84,7 @@ func spawnCustomers(t *testing.T) *customersDeployment {
 	// moov/watchman:static ships frozen list data and listens on :8084.
 	// Passing -http.addr=:8080 (the old v1 flag) is ignored by current images,
 	// and 8080 is no longer EXPOSEd, so GetPort("8080/tcp") was empty.
-	watchmanContainer := pool.RunT(t, "moov/watchman",
+	watchmanContainer := runContainer(t, pool, "moov/watchman",
 		dockertest.WithTag("static"),
 		dockertest.WithHostname("watchman"),
 		dockertest.WithoutReuse(),
@@ -91,7 +108,7 @@ func spawnCustomers(t *testing.T) *customersDeployment {
 		t.Fatal(err)
 	}
 
-	customersContainer := pool.RunT(t, "moov/customers",
+	customersContainer := runContainer(t, pool, "moov/customers",
 		dockertest.WithTag("v0.5.0-dev25"),
 		dockertest.WithCmd([]string{"-http.addr=:8080"}),
 		dockertest.WithEnv([]string{"WATCHMAN_ENDPOINT=http://watchman:8084"}),

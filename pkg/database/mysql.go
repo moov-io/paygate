@@ -215,7 +215,7 @@ func CreateTestMySQLDB(t *testing.T) *TestMySQLDB {
 
 	// The pool and container are removed when the test finishes.
 	pool := dockertest.NewPoolT(t, "")
-	resource := pool.RunT(t, "mysql",
+	resource, err := pool.Run(t.Context(), "mysql",
 		dockertest.WithTag("8"),
 		// Each test needs a clean database, so never share a container.
 		dockertest.WithoutReuse(),
@@ -226,7 +226,16 @@ func CreateTestMySQLDB(t *testing.T) *TestMySQLDB {
 			"MYSQL_DATABASE=paygate",
 		}),
 	)
-	err := pool.Retry(t.Context(), 0, func() error {
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		// Fail the test if Docker does not confirm that the container is removed.
+		if err := resource.Close(context.WithoutCancel(t.Context())); err != nil {
+			t.Errorf("removing MySQL container: %v", err)
+		}
+	})
+	err = pool.Retry(t.Context(), 0, func() error {
 		db, err := sql.Open("mysql", fmt.Sprintf("moov:secret@tcp(localhost:%s)/paygate", resource.GetPort("3306/tcp")))
 		if err != nil {
 			return err

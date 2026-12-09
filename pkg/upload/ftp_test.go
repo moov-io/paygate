@@ -6,7 +6,6 @@ package upload
 
 import (
 	"bytes"
-	"errors"
 	"fmt"
 	"io/ioutil"
 	"math/rand"
@@ -26,8 +25,8 @@ import (
 
 	"github.com/jlaffaye/ftp"
 	"github.com/moov-io/base/log"
-	"goftp.io/server"
-	"goftp.io/server/driver/file"
+	"goftp.io/server/v2"
+	"goftp.io/server/v2/driver/file"
 )
 
 var (
@@ -51,22 +50,23 @@ func createTestFTPServer(t *testing.T) (*server.Server, error) {
 		t.Fatal(err)
 	}
 
-	opts := &server.ServerOpts{
+	driver, err := file.NewDriver(rootFTPPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc, err := server.NewServer(&server.Options{
 		Auth: &server.SimpleAuth{
 			Name:     "moov",
 			Password: "password",
 		},
-		Factory: &file.DriverFactory{
-			RootPath: rootFTPPath,
-			Perm:     server.NewSimplePerm("test", "test"),
-		},
+		Driver:   driver,
+		Perm:     server.NewSimplePerm("test", "test"),
 		Hostname: "localhost",
 		Port:     port(),
 		Logger:   &server.DiscardLogger{},
-	}
-	svc := server.NewServer(opts)
-	if svc == nil {
-		return nil, errors.New("nil FTP server")
+	})
+	if err != nil {
+		return nil, err
 	}
 	if err := util.Timeout(func() error { return svc.ListenAndServe() }, 50*time.Millisecond); err != nil {
 		if err == util.ErrTimeout {

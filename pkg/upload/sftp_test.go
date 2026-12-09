@@ -26,11 +26,10 @@ import (
 	"github.com/moov-io/paygate/pkg/config"
 
 	"github.com/moov-io/base/log"
-	"github.com/ory/dockertest/v3"
+	"github.com/ory/dockertest/v4"
 )
 
 type sftpDeployment struct {
-	res   *dockertest.Resource
 	agent *SFTPTransferAgent
 
 	dir string // temporary directory
@@ -45,9 +44,6 @@ func (s *sftpDeployment) close(t *testing.T) {
 	}()
 
 	if err := s.agent.Close(); err != nil {
-		t.Error(err)
-	}
-	if err := s.res.Close(); err != nil {
 		t.Error(err)
 	}
 }
@@ -74,28 +70,24 @@ func spawnSFTP(t *testing.T) *sftpDeployment {
 	// Setup a temp directory for our SFTP instance
 	dir, uid, gid := mkdir(t)
 
-	// Start our Docker image
-	pool, err := dockertest.NewPool("")
-	if err != nil {
-		t.Fatal(err)
-	}
-	resource, err := pool.RunWithOptions(&dockertest.RunOptions{
-		Repository: "atmoz/sftp",
-		Tag:        "latest",
+	// Start our Docker image.
+	// The pool and container are removed when the test finishes.
+	pool := dockertest.NewPoolT(t, "")
+	resource := pool.RunT(t, "atmoz/sftp",
+		dockertest.WithTag("latest"),
+		dockertest.WithoutReuse(),
 		// set user and group to grant write permissions
-		Cmd: []string{
+		dockertest.WithCmd([]string{
 			fmt.Sprintf("demo:password:%d:%d:upload", uid, gid),
-		},
-		Mounts: []string{
+		}),
+		dockertest.WithMounts([]string{
 			fmt.Sprintf("%s:/home/demo/upload", dir),
-		},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
+		}),
+	)
 	addr := fmt.Sprintf("localhost:%s", resource.GetPort("22/tcp"))
 
 	var agent *SFTPTransferAgent
+	var err error
 	for i := 0; i < 10; i++ {
 		if agent == nil {
 			agent, err = newAgent(addr, "demo", "password", "")
@@ -105,13 +97,13 @@ func spawnSFTP(t *testing.T) *sftpDeployment {
 	if agent == nil && err != nil {
 		t.Fatal(err)
 	}
-	err = pool.Retry(func() error {
+	err = pool.Retry(t.Context(), 0, func() error {
 		return agent.Ping()
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &sftpDeployment{res: resource, agent: agent, dir: dir}
+	return &sftpDeployment{agent: agent, dir: dir}
 }
 
 func mkdir(t *testing.T) (string, uint32, uint32) {

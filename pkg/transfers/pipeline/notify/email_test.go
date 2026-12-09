@@ -50,8 +50,6 @@ func TestEmailSend(t *testing.T) {
 	if err := sendEmail(cfg, dialer, msg.Filename, body); err != nil {
 		t.Fatal(err)
 	}
-
-	dep.Close() // remove container after successful tests
 }
 
 func TestEmail__marshalDefaultTemplate(t *testing.T) {

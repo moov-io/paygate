@@ -28,7 +28,7 @@ require (
 	gocloud.dev v0.50.0
 	gocloud.dev/pubsub/kafkapubsub v0.50.0
 	goftp.io/server v0.4.1
-	golang.org/x/crypto v0.59.0
+	golang.org/x/crypto v0.60.0
 	golang.org/x/crypto/openpgp v0.1.0-deprecated
 	golang.org/x/oauth2 v0.38.0
 	golang.org/x/text v0.44.0

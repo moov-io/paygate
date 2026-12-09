@@ -8,6 +8,7 @@
 package upload
 
 import (
+	"context"
 	"encoding/base64"
 	"fmt"
 	"io"
@@ -73,7 +74,7 @@ func spawnSFTP(t *testing.T) *sftpDeployment {
 	// Start our Docker image.
 	// The pool and container are removed when the test finishes.
 	pool := dockertest.NewPoolT(t, "")
-	resource := pool.RunT(t, "atmoz/sftp",
+	resource, err := pool.Run(t.Context(), "atmoz/sftp",
 		dockertest.WithTag("latest"),
 		dockertest.WithoutReuse(),
 		// set user and group to grant write permissions
@@ -84,10 +85,18 @@ func spawnSFTP(t *testing.T) *sftpDeployment {
 			fmt.Sprintf("%s:/home/demo/upload", dir),
 		}),
 	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		// Fail the test if Docker does not confirm that the container is removed.
+		if err := resource.Close(context.WithoutCancel(t.Context())); err != nil {
+			t.Errorf("removing SFTP container: %v", err)
+		}
+	})
 	addr := fmt.Sprintf("localhost:%s", resource.GetPort("22/tcp"))
 
 	var agent *SFTPTransferAgent
-	var err error
 	for i := 0; i < 10; i++ {
 		if agent == nil {
 			agent, err = newAgent(addr, "demo", "password", "")

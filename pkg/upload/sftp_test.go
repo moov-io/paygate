@@ -36,13 +36,6 @@ type sftpDeployment struct {
 }
 
 func (s *sftpDeployment) close(t *testing.T) {
-	defer func() {
-		// Always try and cleanup our scratch dir
-		if err := os.RemoveAll(s.dir); err != nil {
-			t.Error(err)
-		}
-	}()
-
 	if err := s.agent.Close(); err != nil {
 		t.Error(err)
 	}
@@ -69,6 +62,13 @@ func spawnSFTP(t *testing.T) *sftpDeployment {
 
 	// Setup a temp directory for our SFTP instance
 	dir, uid, gid := mkdir(t)
+	// Remove the scratch directory after the container. Cleanup functions run in
+	// reverse order, so register this one before the container starts.
+	t.Cleanup(func() {
+		if err := os.RemoveAll(dir); err != nil {
+			t.Error(err)
+		}
+	})
 
 	// Start our Docker image.
 	// The pool and container are removed when the test finishes.

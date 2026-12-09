@@ -81,7 +81,7 @@ func setupGoMailClient(cfg *config.Email) (*gomail.Dialer, error) {
 	}
 
 	skipVerify, _ := strconv.ParseBool(uri.Query().Get("insecure_skip_verify"))
-	tlsConfig.InsecureSkipVerify = skipVerify
+	tlsConfig.InsecureSkipVerify = skipVerify //nolint:gosec // G402: opt-in only, with insecure_skip_verify=true in the mail URI
 
 	ssl := strings.EqualFold(uri.Scheme, "smtps")
 	if strings.Contains(host, ".gmail.com") {

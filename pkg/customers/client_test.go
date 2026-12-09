@@ -28,6 +28,14 @@ type customersDeployment struct {
 	underlying *moovcustomers.APIClient
 }
 
+// joinNetwork starts the container on the given network, so the container
+// can reach other containers on that network from its first moment.
+func joinNetwork(net dockertest.Network) dockertest.RunOption {
+	return dockertest.WithHostConfig(func(cfg *container.HostConfig) {
+		cfg.NetworkMode = container.NetworkMode(net.Inspect().Name)
+	})
+}
+
 // exposePort publishes the given container port on the Docker host, even when
 // the image does not declare it with EXPOSE.
 func exposePort(port string) dockertest.RunOption {
@@ -63,11 +71,9 @@ func spawnCustomers(t *testing.T) *customersDeployment {
 		dockertest.WithTag("static"),
 		dockertest.WithHostname("watchman"),
 		dockertest.WithoutReuse(),
+		joinNetwork(testNetwork),
 		exposePort("8084/tcp"),
 	)
-	if err := watchmanContainer.ConnectToNetwork(t.Context(), testNetwork); err != nil {
-		t.Fatal(err)
-	}
 
 	watchmanPort := watchmanContainer.GetPort("8084/tcp")
 	if watchmanPort == "" {
@@ -90,11 +96,9 @@ func spawnCustomers(t *testing.T) *customersDeployment {
 		dockertest.WithCmd([]string{"-http.addr=:8080"}),
 		dockertest.WithEnv([]string{"WATCHMAN_ENDPOINT=http://watchman:8084"}),
 		dockertest.WithoutReuse(),
+		joinNetwork(testNetwork),
 		exposePort("8080/tcp"),
 	)
-	if err := customersContainer.ConnectToNetwork(t.Context(), testNetwork); err != nil {
-		t.Fatal(err)
-	}
 
 	customersPort := customersContainer.GetPort("8080/tcp")
 	if customersPort == "" {

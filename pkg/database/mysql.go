@@ -20,7 +20,7 @@ import (
 	gomysql "github.com/go-sql-driver/mysql"
 	"github.com/lopezator/migrator"
 	"github.com/moov-io/base/log"
-	"github.com/ory/dockertest/v3"
+	"github.com/ory/dockertest/v4"
 	stdprom "github.com/prometheus/client_golang/prometheus"
 )
 
@@ -186,8 +186,6 @@ func mysqlConnection(logger log.Logger, user, pass string, address string, datab
 type TestMySQLDB struct {
 	DB *sql.DB
 
-	container *dockertest.Resource
-
 	shutdown func() // context shutdown func
 }
 
@@ -199,8 +197,6 @@ func (r *TestMySQLDB) Close() error {
 		_ = r.DB.Close()
 		return fmt.Errorf("found %d open MySQL connections", conns)
 	}
-
-	r.container.Close()
 
 	return r.DB.Close()
 }
@@ -217,24 +213,29 @@ func CreateTestMySQLDB(t *testing.T) *TestMySQLDB {
 		t.Skip("Docker not enabled")
 	}
 
-	pool, err := dockertest.NewPool("")
-	if err != nil {
-		t.Fatal(err)
-	}
-	resource, err := pool.RunWithOptions(&dockertest.RunOptions{
-		Repository: "mysql",
-		Tag:        "8",
-		Env: []string{
+	// The pool and container are removed when the test finishes.
+	pool := dockertest.NewPoolT(t, "")
+	resource, err := pool.Run(t.Context(), "mysql",
+		dockertest.WithTag("8"),
+		// Each test needs a clean database, so never share a container.
+		dockertest.WithoutReuse(),
+		dockertest.WithEnv([]string{
 			"MYSQL_USER=moov",
 			"MYSQL_PASSWORD=secret",
 			"MYSQL_ROOT_PASSWORD=secret",
 			"MYSQL_DATABASE=paygate",
-		},
-	})
+		}),
+	)
 	if err != nil {
 		t.Fatal(err)
 	}
-	err = pool.Retry(func() error {
+	t.Cleanup(func() {
+		// Fail the test if Docker does not confirm that the container is removed.
+		if err := resource.Close(context.WithoutCancel(t.Context())); err != nil {
+			t.Errorf("removing MySQL container: %v", err)
+		}
+	})
+	err = pool.Retry(t.Context(), 0, func() error {
 		db, err := sql.Open("mysql", fmt.Sprintf("moov:secret@tcp(localhost:%s)/paygate", resource.GetPort("3306/tcp")))
 		if err != nil {
 			return err
@@ -243,7 +244,6 @@ func CreateTestMySQLDB(t *testing.T) *TestMySQLDB {
 		return db.Ping()
 	})
 	if err != nil {
-		resource.Close()
 		t.Fatal(err)
 	}
 
@@ -260,11 +260,7 @@ func CreateTestMySQLDB(t *testing.T) *TestMySQLDB {
 	// Don't allow idle connections so we can verify all are closed at the end of testing
 	db.SetMaxIdleConns(0)
 
-	t.Cleanup(func() {
-		pool.Purge(resource)
-	})
-
-	return &TestMySQLDB{DB: db, container: resource, shutdown: cancelFunc}
+	return &TestMySQLDB{DB: db, shutdown: cancelFunc}
 }
 
 // MySQLUniqueViolation returns true when the provided error matches the MySQL code

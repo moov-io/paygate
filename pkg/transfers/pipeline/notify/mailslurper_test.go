@@ -5,6 +5,7 @@
 package notify
 
 import (
+	"context"
 	"fmt"
 	"net"
 	"testing"
@@ -12,19 +13,17 @@ import (
 
 	"github.com/moov-io/base/docker"
 
-	"github.com/ory/dockertest/v3"
+	"github.com/moby/moby/api/types/container"
+	"github.com/moby/moby/api/types/network"
+	"github.com/ory/dockertest/v4"
 )
 
 type mailslurpDeployment struct {
-	container *dockertest.Resource
+	container dockertest.Resource
 }
 
 func (dep *mailslurpDeployment) SMTPPort() string {
 	return dep.container.GetPort("1025/tcp")
-}
-
-func (dep *mailslurpDeployment) Close() error {
-	return dep.container.Close()
 }
 
 func spawnMailslurp(t *testing.T) *mailslurpDeployment {
@@ -32,25 +31,32 @@ func spawnMailslurp(t *testing.T) *mailslurpDeployment {
 		t.Skip("skipping docker test")
 	}
 
-	pool, err := dockertest.NewPool("")
-	if err != nil {
-		t.Fatal(err)
-	}
+	// The pool and container are removed when the test finishes.
+	pool := dockertest.NewPoolT(t, "")
 
-	container, err := pool.RunWithOptions(&dockertest.RunOptions{
-		Repository:   "oryd/mailslurper",
-		Tag:          "latest-smtps",
-		ExposedPorts: []string{"1025"},
-	})
+	smtpPort := network.MustParsePort("1025/tcp")
+	resource, err := pool.Run(t.Context(), "oryd/mailslurper",
+		dockertest.WithTag("latest-smtps"),
+		dockertest.WithoutReuse(),
+		dockertest.WithContainerConfig(func(cfg *container.Config) {
+			cfg.ExposedPorts = network.PortSet{smtpPort: {}}
+		}),
+	)
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() {
+		// Fail the test if Docker does not confirm that the container is removed.
+		if err := resource.Close(context.WithoutCancel(t.Context())); err != nil {
+			t.Errorf("removing mailslurper container: %v", err)
+		}
+	})
 
 	dep := &mailslurpDeployment{
-		container: container,
+		container: resource,
 	}
 
-	err = pool.Retry(func() error {
+	err = pool.Retry(t.Context(), 0, func() error {
 		time.Sleep(1 * time.Second)
 
 		conn, err := net.Dial("tcp", fmt.Sprintf("localhost:%s", dep.SMTPPort()))

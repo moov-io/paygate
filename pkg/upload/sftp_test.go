@@ -8,6 +8,7 @@
 package upload
 
 import (
+	"context"
 	"encoding/base64"
 	"fmt"
 	"io"
@@ -26,28 +27,17 @@ import (
 	"github.com/moov-io/paygate/pkg/config"
 
 	"github.com/moov-io/base/log"
-	"github.com/ory/dockertest/v3"
+	"github.com/ory/dockertest/v4"
 )
 
 type sftpDeployment struct {
-	res   *dockertest.Resource
 	agent *SFTPTransferAgent
 
 	dir string // temporary directory
 }
 
 func (s *sftpDeployment) close(t *testing.T) {
-	defer func() {
-		// Always try and cleanup our scratch dir
-		if err := os.RemoveAll(s.dir); err != nil {
-			t.Error(err)
-		}
-	}()
-
 	if err := s.agent.Close(); err != nil {
-		t.Error(err)
-	}
-	if err := s.res.Close(); err != nil {
 		t.Error(err)
 	}
 }
@@ -73,26 +63,37 @@ func spawnSFTP(t *testing.T) *sftpDeployment {
 
 	// Setup a temp directory for our SFTP instance
 	dir, uid, gid := mkdir(t)
-
-	// Start our Docker image
-	pool, err := dockertest.NewPool("")
-	if err != nil {
-		t.Fatal(err)
-	}
-	resource, err := pool.RunWithOptions(&dockertest.RunOptions{
-		Repository: "atmoz/sftp",
-		Tag:        "latest",
-		// set user and group to grant write permissions
-		Cmd: []string{
-			fmt.Sprintf("demo:password:%d:%d:upload", uid, gid),
-		},
-		Mounts: []string{
-			fmt.Sprintf("%s:/home/demo/upload", dir),
-		},
+	// Remove the scratch directory after the container. Cleanup functions run in
+	// reverse order, so register this one before the container starts.
+	t.Cleanup(func() {
+		if err := os.RemoveAll(dir); err != nil {
+			t.Error(err)
+		}
 	})
+
+	// Start our Docker image.
+	// The pool and container are removed when the test finishes.
+	pool := dockertest.NewPoolT(t, "")
+	resource, err := pool.Run(t.Context(), "atmoz/sftp",
+		dockertest.WithTag("latest"),
+		dockertest.WithoutReuse(),
+		// set user and group to grant write permissions
+		dockertest.WithCmd([]string{
+			fmt.Sprintf("demo:password:%d:%d:upload", uid, gid),
+		}),
+		dockertest.WithMounts([]string{
+			fmt.Sprintf("%s:/home/demo/upload", dir),
+		}),
+	)
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() {
+		// Fail the test if Docker does not confirm that the container is removed.
+		if err := resource.Close(context.WithoutCancel(t.Context())); err != nil {
+			t.Errorf("removing SFTP container: %v", err)
+		}
+	})
 	addr := fmt.Sprintf("localhost:%s", resource.GetPort("22/tcp"))
 
 	var agent *SFTPTransferAgent
@@ -105,13 +106,13 @@ func spawnSFTP(t *testing.T) *sftpDeployment {
 	if agent == nil && err != nil {
 		t.Fatal(err)
 	}
-	err = pool.Retry(func() error {
+	err = pool.Retry(t.Context(), 0, func() error {
 		return agent.Ping()
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &sftpDeployment{res: resource, agent: agent, dir: dir}
+	return &sftpDeployment{agent: agent, dir: dir}
 }
 
 func mkdir(t *testing.T) (string, uint32, uint32) {

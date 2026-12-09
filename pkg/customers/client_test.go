@@ -17,31 +17,52 @@ import (
 
 	"github.com/moov-io/paygate/pkg/config"
 
+	"github.com/moby/moby/api/types/container"
+	"github.com/moby/moby/api/types/network"
 	"github.com/moov-io/base/log"
-	"github.com/ory/dockertest/v3"
+	"github.com/ory/dockertest/v4"
 )
 
 type customersDeployment struct {
-	watchman  *dockertest.Resource
-	customers *dockertest.Resource
-
 	client     Client
 	underlying *moovcustomers.APIClient
 }
 
-func (d *customersDeployment) close(t *testing.T) {
-	if d.watchman != nil {
-		if err := d.watchman.Close(); err != nil {
-			t.Error(err)
-		}
-		d.watchman = nil
+// runContainer starts a container and removes it when the test finishes. The
+// test fails if Docker does not confirm that the container is removed.
+func runContainer(t *testing.T, pool dockertest.Pool, repository string, opts ...dockertest.RunOption) dockertest.Resource {
+	t.Helper()
+
+	resource, err := pool.Run(t.Context(), repository, opts...)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if d.customers != nil {
-		if err := d.customers.Close(); err != nil {
-			t.Error(err)
+	t.Cleanup(func() {
+		if err := resource.Close(context.WithoutCancel(t.Context())); err != nil {
+			t.Errorf("removing %s container: %v", repository, err)
 		}
-		d.customers = nil
-	}
+	})
+	return resource
+}
+
+// joinNetwork starts the container on the given network, so the container
+// can reach other containers on that network from its first moment.
+func joinNetwork(net dockertest.Network) dockertest.RunOption {
+	return dockertest.WithHostConfig(func(cfg *container.HostConfig) {
+		cfg.NetworkMode = container.NetworkMode(net.Inspect().Name)
+	})
+}
+
+// exposePort publishes the given container port on the Docker host, even when
+// the image does not declare it with EXPOSE.
+func exposePort(port string) dockertest.RunOption {
+	p := network.MustParsePort(port)
+	return dockertest.WithContainerConfig(func(cfg *container.Config) {
+		if cfg.ExposedPorts == nil {
+			cfg.ExposedPorts = network.PortSet{}
+		}
+		cfg.ExposedPorts[p] = struct{}{}
+	})
 }
 
 func spawnCustomers(t *testing.T) *customersDeployment {
@@ -54,39 +75,29 @@ func spawnCustomers(t *testing.T) *customersDeployment {
 		t.Skip("Docker not enabled")
 	}
 
-	// Spawn Customers docker image
-	pool, err := dockertest.NewPool("")
-	if err != nil {
-		t.Fatal(err)
-	}
+	// Spawn Customers docker image. The pool, containers and network are
+	// removed when the test finishes.
+	pool := dockertest.NewPoolT(t, "")
 
-	network, err := pool.CreateNetwork(fmt.Sprintf("paygate-customers-%d", time.Now().UnixNano()))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = network.Close() })
+	testNetwork := pool.CreateNetworkT(t, fmt.Sprintf("paygate-customers-%d", time.Now().UnixNano()), nil)
 
 	// moov/watchman:static ships frozen list data and listens on :8084.
 	// Passing -http.addr=:8080 (the old v1 flag) is ignored by current images,
 	// and 8080 is no longer EXPOSEd, so GetPort("8080/tcp") was empty.
-	watchmanContainer, err := pool.RunWithOptions(&dockertest.RunOptions{
-		Repository:   "moov/watchman",
-		Tag:          "static",
-		Hostname:     "watchman",
-		Networks:     []*dockertest.Network{network},
-		ExposedPorts: []string{"8084/tcp"},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = watchmanContainer.Close() })
+	watchmanContainer := runContainer(t, pool, "moov/watchman",
+		dockertest.WithTag("static"),
+		dockertest.WithHostname("watchman"),
+		dockertest.WithoutReuse(),
+		joinNetwork(testNetwork),
+		exposePort("8084/tcp"),
+	)
 
 	watchmanPort := watchmanContainer.GetPort("8084/tcp")
 	if watchmanPort == "" {
 		t.Fatal("watchman container did not publish 8084/tcp")
 	}
 
-	err = pool.Retry(func() error {
+	err := pool.Retry(t.Context(), 0, func() error {
 		resp, err := http.DefaultClient.Get(fmt.Sprintf("http://127.0.0.1:%s/ping", watchmanPort))
 		if err != nil {
 			return err
@@ -97,18 +108,14 @@ func spawnCustomers(t *testing.T) *customersDeployment {
 		t.Fatal(err)
 	}
 
-	customersContainer, err := pool.RunWithOptions(&dockertest.RunOptions{
-		Repository:   "moov/customers",
-		Tag:          "v0.5.0-dev25",
-		Cmd:          []string{"-http.addr=:8080"},
-		ExposedPorts: []string{"8080/tcp"},
-		Networks:     []*dockertest.Network{network},
-		Env:          []string{"WATCHMAN_ENDPOINT=http://watchman:8084"},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = customersContainer.Close() })
+	customersContainer := runContainer(t, pool, "moov/customers",
+		dockertest.WithTag("v0.5.0-dev25"),
+		dockertest.WithCmd([]string{"-http.addr=:8080"}),
+		dockertest.WithEnv([]string{"WATCHMAN_ENDPOINT=http://watchman:8084"}),
+		dockertest.WithoutReuse(),
+		joinNetwork(testNetwork),
+		exposePort("8080/tcp"),
+	)
 
 	customersPort := customersContainer.GetPort("8080/tcp")
 	if customersPort == "" {
@@ -120,16 +127,14 @@ func spawnCustomers(t *testing.T) *customersDeployment {
 		Endpoint: fmt.Sprintf("http://127.0.0.1:%s", customersPort),
 	}
 	client := NewClient(log.NewNopLogger(), cfg, nil)
-	err = pool.Retry(func() error {
+	err = pool.Retry(t.Context(), 0, func() error {
 		return client.Ping()
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	deployment := &customersDeployment{
-		watchman:  watchmanContainer,
-		customers: customersContainer,
-		client:    client,
+		client: client,
 	}
 	if c, ok := client.(*moovClient); ok {
 		deployment.underlying = c.underlying
@@ -150,7 +155,6 @@ func TestCustomers__client(t *testing.T) {
 	if err := deployment.client.Ping(); err != nil {
 		t.Fatal(err)
 	}
-	deployment.close(t) // close only if successful
 }
 
 func TestCustomers(t *testing.T) {
@@ -169,7 +173,6 @@ func TestCustomers(t *testing.T) {
 		t.Fatal("nil Customer")
 	}
 
-	deployment.close(t) // close only if successful
 }
 
 func TestCustomers__OFACSearch(t *testing.T) {
@@ -193,8 +196,6 @@ func TestCustomers__OFACSearch(t *testing.T) {
 	if result.EntityId == "" || result.Match < 0.01 {
 		t.Errorf("result=%#v", result)
 	}
-
-	deployment.close(t)
 }
 
 func createCustomer(t *testing.T, deployment *customersDeployment) *moovcustomers.Customer {

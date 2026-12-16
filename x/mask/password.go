@@ -4,18 +4,13 @@
 
 package mask
 
-import (
-	"fmt"
-	"strings"
-	"unicode/utf8"
-)
+// fixedMask is returned for every non-empty secret, so the masked value
+// shows no characters and does not show the length of the secret.
+const fixedMask = "******"
 
 func Password(s string) string {
-	if utf8.RuneCountInString(s) < 3 {
-		return "**" // too short, we can't mask anything
-	} else {
-		// turn 'password' into 'p******d'
-		first, last := s[0:1], s[len(s)-1:]
-		return fmt.Sprintf("%s%s%s", first, strings.Repeat("*", len(s)-2), last)
+	if s == "" {
+		return ""
 	}
+	return fixedMask
 }

@@ -1,8 +1,10 @@
 ## PayGate
 
-**Purpose** | **[Getting Started](./README.md#getting-started)** | **[Configuration](./config.md)**
+**Purpose** | **[Getting Started](https://github.com/moov-io/paygate/blob/master/README.md#getting-started)** | **[Configuration](./config.md)**
 
 ## Project Status
+
+**Deprecated:** PayGate is no longer recommended for new production deployments. The last release is v0.10.4 (July 2021), and [moov-io/customers](https://github.com/moov-io/customers), which PayGate uses for customer and account data, is archived. For ACH file uploads, use [moov-io/achgateway](https://github.com/moov-io/achgateway).
 
 We’ve designed and released [achgateway for orchestrating ACH uploads](https://github.com/moov-io/achgateway) in real production scenarios. Please read [over our guide to achgateway](https://moov.io/blog/education/ach-gateway-guide/) and give us feedback on the design or your experience! We appreciate your trust and support to build these low-level payment protocols and utilities.
 

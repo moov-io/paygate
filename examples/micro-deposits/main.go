@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"log"
 	"path/filepath"
+	"time"
 
 	"github.com/moov-io/paygate/examples/common"
 )
@@ -44,13 +45,21 @@ func main() {
 	}
 	fmt.Println("Initiated micro-deposits for destination account")
 
-	// Trigger cutoff
-	_, err = common.TriggerCutOff()
+	// Wait until the micro-deposit transfers are processed
+	microDeposits, err := common.GetMicroDeposits(destinationCustomerAccount)
 	if err != nil {
 		log.Fatalf("ERROR: %v", err)
 	}
+	if len(microDeposits.TransferIDs) == 0 {
+		log.Fatalf("ERROR: micro-deposits for account %s have no transfers", destinationCustomerAccount.AccountID)
+	}
+	for _, transferID := range microDeposits.TransferIDs {
+		if _, err := common.WaitUntilProcessed(transferID, 15*time.Second); err != nil {
+			log.Fatalf("ERROR: %v", err)
+		}
+	}
 
-	microDeposits, err := common.GetMicroDeposits(destinationCustomerAccount)
+	microDeposits, err = common.GetMicroDeposits(destinationCustomerAccount)
 	if err != nil {
 		log.Fatalf("ERROR: %v", err)
 	}
@@ -58,9 +67,12 @@ func main() {
 	fmt.Println("Found micro-deposits:" + string(indentedJson))
 
 	// Verify Micro Deposits
-	_, err = common.VerifyMicroDeposits(destinationCustomer, destinationCustomerAccount, validationID, microDeposits)
+	verified, err := common.VerifyMicroDeposits(destinationCustomer, destinationCustomerAccount, validationID, microDeposits)
 	if err != nil {
 		log.Fatalf("ERROR verifying micro deposits: %v", err)
+	}
+	if !verified {
+		log.Fatalf("ERROR: micro-deposits were not verified")
 	}
 
 	// Get customer accounts

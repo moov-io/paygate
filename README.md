@@ -39,46 +39,50 @@ Create an example Transfer
 go run examples/getting-started/main.go
 ```
 ```
-Created source customer 1b1747b770bc471a478a9ae22d99973e956199aa
+Created source customer c85241ebaefac6528c1846cbdd85f2d2e042a5e2
 Customer status is verified
-Created source customer account 164213fa5901431dffa324fbf16e10210fe3f6da
+Created source customer account bd601bb31048dcfa2175960c325bff84af148391
 Approved source account
 ===========
-Created destination customer 81393acbf9b45abc164c51689aa095528affc8e1
+Created destination customer 5993450c0e10fcbcfbf6135f157fbb743dd1a804
 Customer status is verified
-Created destination customer account 2a1969745050c7ccd9b2d9ba4abaf49c07c4d42e
+Created destination customer account 0d990260d53ea1eed77d8e376f570e8db05f5fd2
 Approved destination account
 ===========
+Transfer id is 2118a7371713b495c171fa452660e66cb3205561
+===========
 {
-  "transferID": "dd4dfea8ea5fe52d46d9749fc84ad6695d3d2a05",
+  "transferID": "2118a7371713b495c171fa452660e66cb3205561",
   "amount": {
     "currency": "USD",
-    "value": 125,
+    "value": 125
   },
   "source": {
-    "customerID": "1b1747b770bc471a478a9ae22d99973e956199aa",
-    "accountID": "164213fa5901431dffa324fbf16e10210fe3f6da"
+    "customerID": "c85241ebaefac6528c1846cbdd85f2d2e042a5e2",
+    "accountID": "bd601bb31048dcfa2175960c325bff84af148391"
   },
   "destination": {
-    "customerID": "81393acbf9b45abc164c51689aa095528affc8e1",
-    "accountID": "2a1969745050c7ccd9b2d9ba4abaf49c07c4d42e"
+    "customerID": "5993450c0e10fcbcfbf6135f157fbb743dd1a804",
+    "accountID": "0d990260d53ea1eed77d8e376f570e8db05f5fd2"
   },
   "description": "test transfer",
   "status": "processed",
   "sameDay": false,
-  "returnCode": {
-    "code": "",
-    "reason": "",
-    "description": ""
-  },
-  "created": "2020-07-10T16:59:19.6422361Z"
+  "processedAt": "2026-12-16T16:23:15.844029997Z",
+  "created": "2026-12-16T16:23:15.297263987Z",
+  "traceNumbers": [
+    "221475786567639",
+    "221475786567640"
+  ]
 }
+
 Success! A Transfer was created.
+An ACH file was uploaded to the test FTP server.
+docker compose mounts ./testdata/ftp-server into the FTP container at /data,
+so uploaded files appear on the host at ./testdata/ftp-server/outbound/
 
-An ACH file was uploaded to a test FTP server at ./testdata/ftp-server/outbound/
-total 8
--rw-r--r--  1 adam  staff  950 Jul 10 09:59 20200710-071000301.ach
-
+Uploaded files:
+testdata/ftp-server/outbound/20261216-1623-071000301.ach
 ```
 
 The getting-started program waits and retries `PUT /trigger-cutoff` so the transfer can be merged before it is marked processed. A single cutoff call made immediately after creating the transfer can race that merge and leave the transfer `pending`. Uploaded files are listed from `./testdata/ftp-server/outbound/` on the host because Compose mounts that directory into the FTP container at `/data`.
@@ -132,6 +136,8 @@ If you run `go run ./cmd/server` with no `-config` flag, PayGate tries to load `
 
 Micro Deposits are used to validate a customer can access an account at another Financial Institution. Typically they are two deposits under $0.50 and a balancing withdraw. The customer supplies both deposited amounts as verification.
 
+> **Note:** This flow does not work with the current Compose images. PayGate creates and processes the micro-deposits, but the verification step fails in Customers, and the account is not validated. Customers is archived, so this flow is not maintained. The example stops with an error when verification fails.
+
 Start PayGate and its dependencies:
 ```
 docker compose up
@@ -153,6 +159,7 @@ validation:
     source:
       customerID: "df7a3f35038be2b3e332625e94b58b66fed703b8"
       accountID: "460026b50830443a77253a0e6c7ca1bebae8a731"
+      organization: "moov"
 ===========
 
 Restart PayGate with 'docker compose up' and run go run examples/micro-deposits/main.go

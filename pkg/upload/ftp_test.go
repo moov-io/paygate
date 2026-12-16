@@ -83,7 +83,7 @@ func TestFTPConfig__String(t *testing.T) {
 		Username: "user",
 		Password: "pass",
 	}
-	if !strings.Contains(cfg.String(), "Password=p**s") {
+	if !strings.Contains(cfg.String(), "Password=******") {
 		t.Error(cfg.String())
 	}
 }

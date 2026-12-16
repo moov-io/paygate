@@ -65,12 +65,12 @@ transfers:
     fixed:
       softLimit: 500000  #  $5,000.00
       hardLimit: 1000000 # $10,000.00
-validation:
-  microDeposits:
-    source:
-      customerID: "replace-me"
-      accountID: "replace-me"
-      organization: "replace-me"
+# validation:
+#   microDeposits:
+#     source:
+#       customerID: "replace-me"
+#       accountID: "replace-me"
+#       organization: "replace-me"
 pipeline:
   merging:
     directory: "./storage/"

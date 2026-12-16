@@ -117,7 +117,9 @@ func (m *filesystemMerging) HandleCancel(cancel CanceledTransfer) error {
 func (m *filesystemMerging) isolateMergableDir() (string, error) {
 	// rename m.baseDir so we're the only accessor for it, then recreate m.baseDir
 	parent, _ := filepath.Split(m.baseDir)
-	newdir := filepath.Join(parent, time.Now().Format("20060102-150405"))
+	// Add a unique suffix so two cutoff runs in the same second do not
+	// rename onto the same directory name.
+	newdir := filepath.Join(parent, time.Now().Format("20060102-150405")+"-"+base.ID()[:8])
 	if err := os.Rename(m.baseDir, newdir); err != nil {
 		return newdir, err
 	}

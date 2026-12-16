@@ -1,0 +1,7 @@
+# Files that a local run can leave in the checkout
+*.db
+storage/
+testdata/ftp-server/outbound/*.ach
+testdata/sftp-server/outbound/*.ach
+bin/
+.git/

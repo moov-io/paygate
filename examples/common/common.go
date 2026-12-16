@@ -13,7 +13,6 @@ import (
 	"log"
 	"net/http"
 	"path/filepath"
-	"strings"
 	"time"
 
 	"github.com/moov-io/base"
@@ -314,8 +313,7 @@ func VerifyMicroDeposits(customer *customers.Customer, account *customers.Accoun
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		bs, _ := ioutil.ReadAll(resp.Body)
-		return false, fmt.Errorf("verify micro-deposits failed: HTTP %d: %s", resp.StatusCode, strings.TrimSpace(string(bs)))
+		return false, fmt.Errorf("verify micro-deposits failed: HTTP %d", resp.StatusCode)
 	}
 	return true, nil
 }

@@ -1,7 +1,10 @@
 # Files that a local run can leave in the checkout
 *.db
+*.db-journal
+*.db-wal
+*.db-shm
 storage/
-testdata/ftp-server/outbound/*.ach
-testdata/sftp-server/outbound/*.ach
+testdata/ftp-server/outbound/
+testdata/sftp-server/outbound/
 bin/
 .git/

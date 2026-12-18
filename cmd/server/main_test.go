@@ -13,9 +13,22 @@ import (
 )
 
 func TestMain__readConfig(t *testing.T) {
-	cfg := readConfig(filepath.Join("..", "..", "examples", "config.yaml"))
+	cfg, err := readConfig(filepath.Join("..", "..", "examples", "config.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
 	if cfg == nil {
 		t.Fatal("expected Config, got nil")
+	}
+}
+
+func TestMain__readConfigMissing(t *testing.T) {
+	cfg, err := readConfig(filepath.Join("..", "..", "examples", "does-not-exist.yaml"))
+	if err == nil {
+		t.Fatal("expected error for a missing config file")
+	}
+	if cfg != nil {
+		t.Fatal("expected nil Config for a missing config file")
 	}
 }
 

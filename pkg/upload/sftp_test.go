@@ -419,7 +419,7 @@ func TestSFTPConfig__String(t *testing.T) {
 		ClientPrivateKey: "clientPriv",
 		HostPublicKey:    "hostPub",
 	}
-	if !strings.Contains(cfg.String(), "Password=p**s") {
+	if !strings.Contains(cfg.String(), "Password=******") {
 		t.Error(cfg.String())
 	}
 }

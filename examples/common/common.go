@@ -301,7 +301,7 @@ func VerifyMicroDeposits(customer *customers.Customer, account *customers.Accoun
 	}
 
 	url := "http://localhost:8087/customers/" + customer.CustomerID + "/accounts/" + account.AccountID + "/validations/" + validationID
-	req, err := http.NewRequest("POST", url, &body)
+	req, err := http.NewRequest("PUT", url, &body)
 	if err != nil {
 		return false, err
 	}
@@ -312,7 +312,10 @@ func VerifyMicroDeposits(customer *customers.Customer, account *customers.Accoun
 		return false, err
 	}
 	defer resp.Body.Close()
-	return resp.StatusCode == 200, err
+	if resp.StatusCode != http.StatusOK {
+		return false, fmt.Errorf("verify micro-deposits failed: HTTP %d", resp.StatusCode)
+	}
+	return true, nil
 }
 
 func TriggerCutOff() (bool, error) {

@@ -1,7 +1,6 @@
-version: '3'
 services:
   customers:
-    image: moov/customers:v0.5.0-dev31
+    image: moov/customers:v0.5.2
     ports:
       - '8087:8087'
       - '9097:9097'
@@ -42,7 +41,7 @@ services:
       - '-pass=123456'
       - '-passive-ports=30000-30009'
   sftp:
-    image: atmoz/sftp:latest
+    image: atmoz/sftp:debian
     ports:
       - '2222:22'
     volumes:
@@ -50,7 +49,7 @@ services:
     command:
       - 'demo:password:::'
   smtp:
-    image: oryd/mailslurper:latest-smtps
+    image: oryd/mailslurper:smtps-latest
     ports:
       - '1025:1025'
       - '4444:4436'

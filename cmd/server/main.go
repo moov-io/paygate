@@ -50,7 +50,11 @@ func main() {
 	flag.Parse()
 
 	// Read our config file
-	cfg := readConfig(os.Getenv("CONFIG_FILE"))
+	cfg, err := readConfig(os.Getenv("CONFIG_FILE"))
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "failed to load config: %v\n", err)
+		os.Exit(1)
+	}
 	cfg.Logger = cfg.Logger.Set("package", log.String("main"))
 
 	_, traceCloser, err := trace.NewConstantTracer(cfg.Logger, "paygate")
@@ -233,28 +237,28 @@ var (
 	exampleConfigFilepath = filepath.Join("examples", "config.yaml")
 )
 
-func readConfig(path string) *config.Config {
+func readConfig(path string) (*config.Config, error) {
 	path = util.Or(path, *flagConfigFile)
 	fallback := false
 	if path == "" {
 		if _, err := os.Stat(exampleConfigFilepath); err != nil {
-			panic("failed to load config: pass -config or set CONFIG_FILE (looked for ./examples/config.yaml)")
+			return nil, errors.New("pass -config or set CONFIG_FILE (looked for ./examples/config.yaml)")
 		}
 		path = exampleConfigFilepath
 		fallback = true
 	}
 	cfg, err := config.FromFile(path)
 	if err != nil {
-		panic(fmt.Sprintf("failed to load config: %v", err))
+		return nil, err
 	}
 	cfg.Logger.Logf("starting paygate server version %s", paygate.Version)
 	if fallback {
 		cfg.Logger.Logf("loaded fallback config from %s; pass -config to use another file", path)
 	}
 	if err := validateTemplate(cfg.ODFI); err != nil {
-		panic(fmt.Sprintf("ERROR %v", err))
+		return nil, err
 	}
-	return cfg
+	return cfg, nil
 }
 
 func validateTemplate(cfg config.ODFI) error {

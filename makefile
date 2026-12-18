@@ -80,11 +80,13 @@ cover-web:
 
 start-ftp-server:
 	@echo Using ACH files in testdata/ftp-server for FTP server
-	docker compose run ftp
+	docker compose up -d ftp
+	docker compose logs -f ftp
 
 start-sftp-server:
 	@echo Using ACH files in testdata/sftp-server for SFTP server
-	docker compose run sftp
+	docker compose up -d sftp
+	docker compose logs -f sftp
 
 # From https://github.com/genuinetools/img
 .PHONY: AUTHORS

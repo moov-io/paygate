@@ -26,8 +26,8 @@ require (
 	github.com/stretchr/testify v1.12.1
 	github.com/uber/jaeger-client-go v2.30.0+incompatible
 	github.com/uber/jaeger-lib v2.4.1+incompatible
-	gocloud.dev v0.50.0
-	gocloud.dev/pubsub/kafkapubsub v0.50.0
+	gocloud.dev v0.51.0
+	gocloud.dev/pubsub/kafkapubsub v0.51.0
 	goftp.io/server/v2 v2.0.3
 	golang.org/x/crypto v0.61.0
 	golang.org/x/crypto/openpgp v0.1.0-deprecated

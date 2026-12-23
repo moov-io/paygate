@@ -22,9 +22,13 @@ import (
 	gomail "github.com/ory/mail/v3"
 )
 
+type emailDialer interface {
+	DialAndSend(context.Context, ...*gomail.Message) error
+}
+
 type Email struct {
 	cfg    *config.Email
-	dialer *gomail.Dialer
+	dialer emailDialer
 }
 
 type EmailTemplateData struct {
@@ -106,15 +110,17 @@ func (mailer *Email) Info(msg *Message) error {
 	if err != nil {
 		return err
 	}
-	return sendEmail(mailer.cfg, mailer.dialer, msg.Filename, contents)
+	subject := fmt.Sprintf("%s uploaded by %s", msg.Filename, mailer.cfg.CompanyName)
+	return sendEmail(mailer.cfg, mailer.dialer, subject, contents)
 }
 
 func (mailer *Email) Critical(msg *Message) error {
-	contents, err := marshalEmail(mailer.cfg, msg)
-	if err != nil {
-		return err
+	subject := fmt.Sprintf("Failed to %s %s (%s)", msg.Direction, msg.Filename, mailer.cfg.CompanyName)
+	body := fmt.Sprintf("The %s of %s failed.", msg.Direction, msg.Filename)
+	if msg.Hostname != "" {
+		body += "\nServer: " + msg.Hostname
 	}
-	return sendEmail(mailer.cfg, mailer.dialer, msg.Filename, contents)
+	return sendEmail(mailer.cfg, mailer.dialer, subject, body)
 }
 
 func marshalEmail(cfg *config.Email, msg *Message) (string, error) {
@@ -143,11 +149,11 @@ func convertDollar(in int) float64 {
 	return float64(in) / 100.0
 }
 
-func sendEmail(cfg *config.Email, dialer *gomail.Dialer, filename, body string) error {
+func sendEmail(cfg *config.Email, dialer emailDialer, subject, body string) error {
 	m := gomail.NewMessage()
 	m.SetHeader("From", cfg.From)
 	m.SetHeader("To", cfg.To...)
-	m.SetHeader("Subject", fmt.Sprintf("%s uploaded by %s", filename, cfg.CompanyName))
+	m.SetHeader("Subject", subject)
 	m.SetBody("text/plain", body)
 
 	if err := dialer.DialAndSend(context.Background(), m); err != nil {

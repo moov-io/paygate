@@ -5,15 +5,17 @@
 package notify
 
 import (
+	"bytes"
+	"context"
 	"fmt"
-	"github.com/moov-io/paygate/pkg/config"
 	"path/filepath"
 	"strings"
 	"testing"
 
-	"github.com/stretchr/testify/require"
-
 	"github.com/moov-io/ach"
+	"github.com/moov-io/paygate/pkg/config"
+	gomail "github.com/ory/mail/v3"
+	"github.com/stretchr/testify/require"
 )
 
 func TestEmailSend(t *testing.T) {
@@ -42,12 +44,8 @@ func TestEmailSend(t *testing.T) {
 		File:      ach.NewFile(),
 	}
 
-	body, err := marshalEmail(cfg, msg)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	if err := sendEmail(cfg, dialer, msg.Filename, body); err != nil {
+	email := &Email{cfg: cfg, dialer: dialer}
+	if err := email.Info(msg); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -95,4 +93,38 @@ func TestEmail__marshalDefaultTemplate(t *testing.T) {
 		require.Contains(t, contents, `Batches: 1`, "Test: "+test.desc)
 		require.Contains(t, contents, `Total Entries: 1`, "Test: "+test.desc)
 	}
+}
+
+type recordingEmailDialer struct {
+	message *gomail.Message
+}
+
+func (d *recordingEmailDialer) DialAndSend(_ context.Context, messages ...*gomail.Message) error {
+	d.message = messages[0]
+	return nil
+}
+
+func TestEmailCritical(t *testing.T) {
+	dialer := &recordingEmailDialer{}
+	email := &Email{
+		cfg: &config.Email{
+			From:        "noreply@moov.io",
+			To:          []string{"ops@example.com"},
+			CompanyName: "Moov",
+		},
+		dialer: dialer,
+	}
+	msg := &Message{Direction: Upload, Filename: "cutoff.ach", Hostname: "sftp.example.com"}
+
+	require.NoError(t, email.Critical(msg))
+	require.Equal(t, []string{"Failed to upload cutoff.ach (Moov)"}, dialer.message.GetHeader("Subject"))
+	var body bytes.Buffer
+	_, err := dialer.message.WriteTo(&body)
+	require.NoError(t, err)
+	require.Contains(t, body.String(), "The upload of cutoff.ach failed.")
+	require.Contains(t, body.String(), "Server: sftp.example.com")
+	require.NotContains(t, body.String(), "has been uploaded")
+
+	require.NoError(t, email.Info(msg))
+	require.Equal(t, []string{"cutoff.ach uploaded by Moov"}, dialer.message.GetHeader("Subject"))
 }

@@ -156,9 +156,6 @@ func main() {
 	customersClient := customers.NewClient(cfg.Logger, cfg.Customers, customers.HttpClient)
 	adminServer.AddLivenessCheck("customers", customersClient.Ping)
 
-	// Setup
-	registerMicroDepositHealth(cfg, customersClient, adminServer)
-
 	// Organization
 	orgRepo := organization.NewRepo(db)
 	organization.NewRouter(orgRepo).RegisterRoutes(handler)
@@ -168,6 +165,8 @@ func main() {
 	if err != nil {
 		panic(fmt.Sprintf("ERROR creating account decryptor: %v", err))
 	}
+
+	registerMicroDepositHealth(cfg, customersClient, accountDecryptor, adminServer)
 
 	// Transfers
 	transfersRepo := transfers.NewRepo(db)
@@ -275,9 +274,17 @@ func validateTemplate(cfg config.ODFI) error {
 	return nil
 }
 
-func registerMicroDepositHealth(cfg *config.Config, client customers.Client, svc *admin.Server) {
+func registerMicroDepositHealth(cfg *config.Config, client customers.Client, decryptor accounts.Decryptor, svc *admin.Server) {
 	if micro := cfg.Validation.MicroDeposits; micro != nil {
-		check := customers.HealthChecker(client, micro.Source.Organization, micro.Source.CustomerID, micro.Source.AccountID)
-		svc.AddLivenessCheck("micro-deposits-account", check)
+		source := micro.Source
+		check := customers.HealthChecker(client, source.Organization, source.CustomerID, source.AccountID)
+		// Check decryption once at startup, like the customer and account status checks.
+		checkErr := check()
+		if checkErr == nil {
+			if _, err := decryptor.AccountNumber(source.Organization, source.CustomerID, source.AccountID); err != nil {
+				checkErr = errors.New("unable to decrypt the micro-deposits source account number")
+			}
+		}
+		svc.AddLivenessCheck("micro-deposits-account", func() error { return checkErr })
 	}
 }

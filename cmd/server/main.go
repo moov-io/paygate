@@ -278,14 +278,13 @@ func registerMicroDepositHealth(cfg *config.Config, client customers.Client, dec
 	if micro := cfg.Validation.MicroDeposits; micro != nil {
 		source := micro.Source
 		check := customers.HealthChecker(client, source.Organization, source.CustomerID, source.AccountID)
-		svc.AddLivenessCheck("micro-deposits-account", func() error {
-			if err := check(); err != nil {
-				return err
-			}
+		// Check decryption once at startup, like the customer and account status checks.
+		checkErr := check()
+		if checkErr == nil {
 			if _, err := decryptor.AccountNumber(source.Organization, source.CustomerID, source.AccountID); err != nil {
-				return errors.New("unable to decrypt the micro-deposits source account number")
+				checkErr = errors.New("unable to decrypt the micro-deposits source account number")
 			}
-			return nil
-		})
+		}
+		svc.AddLivenessCheck("micro-deposits-account", func() error { return checkErr })
 	}
 }

@@ -88,9 +88,15 @@ func TestMain__microDepositHealthChecksAccountDecryption(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			svc := admin.NewServer("127.0.0.1:0")
-			t.Cleanup(svc.Shutdown)
 			registerMicroDepositHealth(cfg, client, &accounts.MockDecryptor{Number: "123456789", Err: tt.decryptErr}, svc)
-			go func() { _ = svc.Listen() }()
+			serveErr := make(chan error, 1)
+			go func() { serveErr <- svc.Listen() }()
+			t.Cleanup(func() {
+				svc.Shutdown()
+				if err := <-serveErr; err != nil && !errors.Is(err, http.ErrServerClosed) {
+					t.Errorf("serve admin endpoint: %v", err)
+				}
+			})
 
 			httpClient := &http.Client{Timeout: 5 * time.Second}
 			resp, err := httpClient.Get("http://" + svc.BindAddr() + "/live")
